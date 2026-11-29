@@ -146,4 +146,5 @@ def test_unknown_payload_is_rejected():
 
 
 def test_new_actions_set_matches_sentry_alert_actions():
-    assert {"created", "triggered", "critical", "warning"} == set(NEW_ACTIONS)
+    # unresolved 也属于「需要推送」：已解决的问题重新出现（regressed）。
+    assert {"created", "triggered", "critical", "warning", "unresolved"} == set(NEW_ACTIONS)

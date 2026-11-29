@@ -49,14 +49,15 @@ def test_hook_delivers_alert_and_reports_202():
         finally:
             await server.stop()
 
-        assert body["status"] == "sent"
-        assert body["sent"] == 1
+        assert body["status"] == "accepted"
         assert body["targets"] == 1
         assert again["status"] == "ignored"
         assert "冷却" in again["reason"]
+        await server.drain()
         assert len(push.calls) == 1
         assert push.calls[0][0] == [GROUP]
         assert notifier.stats["received"] == 2
+        assert notifier.stats["sent"] == 1
 
     asyncio.run(run())
 

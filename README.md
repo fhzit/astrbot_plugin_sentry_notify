@@ -8,6 +8,7 @@
 ## 功能
 
 - 支持 Sentry 的四种推送形状：内部集成 issue webhook、告警规则事件 webhook、项目旧版 Webhook、指标告警 webhook；GlitchTip 的 issue 推送同样可用。
+- 收到请求后立即返回 `202`（满足 Sentry 1 秒响应要求），平台投递放到后台任务，避免 QQ 侧延迟导致 Sentry 判超时重投。
 - 按项目路由：slug / 名称 / 数字 ID 都能匹配，支持 `*` 兜底与全局默认群聊。
 - 推送令牌鉴权 + 可选 HMAC-SHA256 签名校验 + 来源 IP 白名单。
 - 同一 issue 的冷却去重，避免错误爆发时刷屏；整批投递失败会释放冷却，便于重试。
@@ -68,6 +69,29 @@
 
 ## 在 Sentry 里配置 Webhook
 
+### 集成权限（Permissions）
+
+Internal Integration 创建页面里，三处权限按下面勾：
+
+- **Issue & Event: Read** —— 必勾，订阅所需。
+- **Webhooks** —— 必勾（就是这一页的订阅列表）。
+- **Alert Rule Action** —— 想收「告警规则触发」的推送就勾；不勾的话，Issue Alert 里选不到这个集成。
+
+### Webhook 订阅（就是「问题点 / 已创建 / 已解决…」那一屏）
+
+只勾需要的，每多勾一类就多一份推送量：
+
+| 分类 | 勾选 | 原因 |
+| --- | --- | --- |
+| 问题（Issues） | **已创建**、**已解决** | 新问题、问题恢复，插件都会推送。 |
+| 问题（Issues） | 未解决（可选） | 已解决的问题重新出现（regressed），需要盯回归就勾。 |
+| 问题（Issues） | 已指派、已存档 | 不用勾，插件不推这两类，只会白跑一条日志。 |
+| 错误（Errors） | 不勾 | 这是「每一条错误事件」级别的推送，会刷屏；且需要 Business/Enterprise 套餐。 |
+| 评论（Comments） | 不勾 | 插件不处理评论事件。 |
+| 先知（Seer）/ 预制对象 / 大小分析 / 生成分发 | 不勾 | 插件不处理这些资源。 |
+
+> 插件对不支持的资源（评论、Seer、错误等）会返回 `202 ignored`，不会报错，但也不会有消息。
+
 ### 方式一：内部集成（推荐，支持签名）
 
 1. Sentry → Settings → Developer Settings → Custom Integrations → Create New Integration → **Internal Integration**。
@@ -110,6 +134,16 @@ GlitchTip 的 Webhook 与 Sentry 内部集成的 issue 载荷兼容，把 URL �
 标签：browser=Chrome 120, release=v1.2.3
 链接：https://sentry.io/organizations/fhz/issues/4512345678/
 ```
+
+## 提示：推送目标必须支持主动消息
+
+插件通过 AstrBot 主动发消息，不依赖用户先说话，所以目标平台必须允许主动推送：
+
+- ✅ NapCat / OneBot v11（`aiocqhttp`）、飞书、Telegram、企业微信机器人、钉钉等可以。
+- ❌ QQ 官方机器人（`qq_official`）只能被动回复：适配器会打印
+  `No cached msg_id for session ..., skip send_by_session` 并丢弃主动消息，
+  而 `send_message` 仍返回 True，看起来像成功但群里没有消息。
+- 目标会话取自 `/sentry目标`，配置里写 `平台实例ID:消息类型:会话ID`。
 
 ## 排障
 

@@ -18,6 +18,7 @@ from .routing import resolve_targets
 
 # 处理结果状态；HTTP 层据此决定状态码与响应体。
 STATUS_SENT = "sent"
+STATUS_ACCEPTED = "accepted"
 STATUS_IGNORED = "ignored"
 STATUS_FAILED = "failed"
 
@@ -77,49 +78,89 @@ class SentryNotifier:
         }
 
     async def handle_payload(self, payload: Mapping[str, Any]) -> Outcome:
-        """处理一条 Webhook 载荷。
+        """同步处理一条 Webhook 载荷（供测试与自检使用）。
 
         Args:
             payload: 已解析的 JSON 对象。
 
         Returns:
-            处理结果；任何异常都被收敛为 ``failed``，不会传播到 HTTP 层。
+            处理结果；无需投递时返回忽略原因。
+        """
+        outcome, text = self.evaluate(payload)
+        if not text:
+            return outcome
+        return await self.deliver(outcome, text)
+
+    def evaluate(self, payload: Mapping[str, Any]) -> tuple[Outcome, str]:
+        """快速判定：解析 → 过滤 → 去重 → 路由 → 渲染。
+
+        Sentry 要求 Webhook 在 1 秒内响应，超过会被判超时并重投，因此把耗时的
+        平台投递放到后台任务，这里只做纯内存计算（微秒级）。
+
+        Args:
+            payload: 已解析的 JSON 对象。
+
+        Returns:
+            ``(结果, 待发送文本)``；文本为空表示本次不需要投递。
         """
         self.stats["received"] += 1
 
         try:
             alert = parse_alert(payload)
         except PayloadError as exc:
-            return self._ignored(str(exc))
+            return self._ignored(str(exc)), ""
 
         action = (alert.action or "").lower()
         if action in NEW_ACTIONS:
             pass
         elif alert.is_resolved:
             if not self.config.send_resolved:
-                return self._ignored("已关闭「恢复通知」推送", alert)
+                return self._ignored("已关闭「恢复通知」推送", alert), ""
         else:
-            return self._ignored(f"未订阅的 action: {alert.action or '空'}", alert)
+            return self._ignored(f"未订阅的 action: {alert.action or '空'}", alert), ""
 
         if not self.config.level_passes(alert.level):
-            return self._ignored(
-                f"级别 {alert.level or '未知'} 低于阈值 {self.config.min_level}", alert
+            return (
+                self._ignored(
+                    f"级别 {alert.level or '未知'} 低于阈值 {self.config.min_level}", alert
+                ),
+                "",
             )
 
         targets = resolve_targets(alert, self.config)
         if not targets:
-            return self._ignored("没有匹配的推送目标（请检查路由规则/默认群聊）", alert)
+            return (
+                self._ignored("没有匹配的推送目标（请检查路由规则/默认群聊）", alert),
+                "",
+            )
 
         if not self.cooldown.allow(alert.dedup_key):
             self.stats["deduped"] += 1
-            return Outcome(
-                status=STATUS_IGNORED,
-                reason=f"冷却窗口内重复告警（{self.config.cooldown_seconds}s）",
-                alert=alert,
-                targets=targets,
+            return (
+                Outcome(
+                    status=STATUS_IGNORED,
+                    reason=f"冷却窗口内重复告警（{self.config.cooldown_seconds}s）",
+                    alert=alert,
+                    targets=targets,
+                ),
+                "",
             )
 
         text = format_alert(alert, self.config)
+        return Outcome(status=STATUS_ACCEPTED, alert=alert, targets=targets, text=text), text
+
+    async def deliver(self, outcome: Outcome, text: str) -> Outcome:
+        """执行平台投递并回填统计。
+
+        Args:
+            outcome: :meth:`evaluate` 返回的结果，携带目标与告警信息。
+            text: 已渲染的消息正文。
+
+        Returns:
+            更新后的结果（``sent`` / ``failed``）。
+        """
+        alert = outcome.alert
+        targets = outcome.targets
         result = await self.push.push_text(targets, text)
 
         if result.failed:
@@ -133,11 +174,12 @@ class SentryNotifier:
         if result.sent:
             self.stats["sent"] += 1
             self.stats["last_alert_at"] = time.time()
+            project = (alert.project if alert else "") or "-"
+            title = alert.title if alert else "-"
+            action = alert.action if alert else "-"
             self.logger.info(
-                f"[Sentry] 已推送 {alert.action} 告警到 {result.sent} 个会话："
-                f"{alert.project or '-'} / {alert.title}"
+                f"[Sentry] 已推送 {action} 告警到 {result.sent} 个会话：{project} / {title}"
             )
-            # 只有成功投递才占用冷却窗口；整批失败时保留重试机会。
             return Outcome(
                 status=STATUS_SENT,
                 alert=alert,
@@ -148,7 +190,8 @@ class SentryNotifier:
             )
 
         # 全部目标失败：释放冷却记录，允许 Sentry 重试后再次入群。
-        self.cooldown.release(alert.dedup_key)
+        if alert is not None:
+            self.cooldown.release(alert.dedup_key)
         return Outcome(
             status=STATUS_FAILED,
             reason="全部目标投递失败",

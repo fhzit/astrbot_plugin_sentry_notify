@@ -19,9 +19,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-# 允许触发的 action：created/triggered 是新告警，critical/warning 是指标告警，
-# resolved 用于「已恢复」通知（由配置开关决定是否推送）。
-NEW_ACTIONS = frozenset({"created", "triggered", "critical", "warning"})
+# 允许触发的 action：created/triggered 是新告警，unresolved 是已解决问题重新出现，
+# critical/warning 是指标告警；resolved 用于「已恢复」通知（由配置开关决定是否推送）。
+NEW_ACTIONS = frozenset({"created", "triggered", "critical", "warning", "unresolved"})
 RESOLVED_ACTIONS = frozenset({"resolved"})
 
 

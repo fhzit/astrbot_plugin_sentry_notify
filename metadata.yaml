@@ -2,7 +2,7 @@ name: astrbot_plugin_sentry_notify
 display_name: Sentry 告警推送
 desc: 接收 Sentry / GlitchTip 的 Webhook 告警，按项目路由推送到指定 QQ 群聊或私聊会话。
 short_desc: Sentry 告警 → 群聊
-version: v1.0.0
+version: v1.0.1
 author: fhzit
 repo: https://github.com/fhzit/astrbot_plugin_sentry_notify
 support_platforms:

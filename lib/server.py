@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 from typing import Any, Optional
@@ -58,6 +59,7 @@ class SentryHttpServer:
         self.logger = logger
         self._runner: Any = None
         self._site: Any = None
+        self._tasks: set = set()
 
     # ------------------------------------------------------------------
     # 生命周期
@@ -85,6 +87,7 @@ class SentryHttpServer:
     async def stop(self) -> None:
         """停止监听并释放端口。"""
         if self._runner:
+            await self.drain(timeout=5.0)
             await self._runner.cleanup()
             self._runner = None
             self._site = None
@@ -187,6 +190,17 @@ class SentryHttpServer:
                 {"status": "error", "reason": "请求体必须是 JSON 对象"}, status=400
             )
 
-        outcome = await self.notifier.handle_payload(payload)
-        status = 202 if outcome.status != STATUS_FAILED else 500
-        return web.json_response(outcome.to_response(), status=status)
+        # Sentry 要求 1 秒内响应；判定在内存里完成，平台投递放后台任务，
+        # 避免 QQ 侧网络延迟把 Sentry 的请求拖成超时并触发重投。
+        outcome, text = self.notifier.evaluate(payload)
+        if text:
+            task = asyncio.create_task(self.notifier.deliver(outcome, text))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+        return web.json_response(outcome.to_response(), status=202)
+
+    async def drain(self, timeout: float = 10.0) -> None:
+        """等待后台投递任务结束（停止服务与测试使用）。"""
+        if not self._tasks:
+            return
+        await asyncio.wait(list(self._tasks), timeout=timeout)
