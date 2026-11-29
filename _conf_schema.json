@@ -72,6 +72,13 @@
     "default": "Sentry 告警",
     "hint": "每条推送的首行前缀，可改成「线上告警」之类的醒目文案。留空则直接以状态与标题开头。"
   },
+  "format_style": {
+    "description": "消息风格",
+    "type": "string",
+    "default": "markdown",
+    "options": ["markdown", "plain"],
+    "hint": "markdown：加粗标题、行内代码、可点击链接，适合 Telegram/飞书/Discord；plain：纯文本，QQ 里不会被符号干扰。QQ 不渲染 Markdown，介意符号就选 plain。"
+  },
   "cooldown_seconds": {
     "description": "同一问题冷却时间（秒）",
     "type": "int",

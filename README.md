@@ -38,6 +38,7 @@
 | `min_level` | 最低推送级别：`debug` / `info` / `warning` / `error` / `fatal`，默认 `warning`。 |
 | `include_tags` / `include_environment` | 是否展示标签与环境。 |
 | `message_prefix` | 首行前缀，默认 `Sentry 告警`；状态图标自动加在最前面。 |
+| `format_style` | 消息风格：`markdown`（加粗标题、行内代码、可点击链接）或 `plain`（纯文本）。默认 `markdown`。 |
 | `cooldown_seconds` | 同一 issue 冷却秒数，默认 `300`，`0` 表示不去重。 |
 | `max_message_chars` | 单条消息最大长度，默认 `1200`，超出截断。 |
 | `send_resolved` | 是否推送「已恢复」通知。 |
@@ -123,16 +124,29 @@ GlitchTip 的 Webhook 与 Sentry 内部集成的 issue 载荷兼容，把 URL �
 
 ## 消息示例
 
+`format_style = markdown`（默认，Telegram / 飞书 / Discord 等渲染后层次清晰）：
+
+```text
+🚨 **Sentry 告警 · 新问题**
+**TypeError: 'NoneType' object is not subscriptable**
+
+`voicehub-backend` · 🔴 错误 · `production`
+`app/api/voicehub.py in song_search`
+累计 7 次 · 影响 2 人
+`browser=Chrome 120` · `os=Windows` · `release=v1.2.3`
+[查看详情](https://hellofhz.sentry.io/issues/4512345678/)
+```
+
+`format_style = plain`（QQ 等不渲染 Markdown 的客户端）：
+
 ```text
 🚨 Sentry 告警 · 新问题
-标题：TypeError: 'NoneType' object is not subscriptable
-项目：voicehub-web
-级别：🔴 错误
-位置：app/api/voicehub.py in song_search
-统计：累计 7 次 · 影响 2 人
-环境：production
-标签：browser=Chrome 120, release=v1.2.3
-链接：https://sentry.io/organizations/fhz/issues/4512345678/
+TypeError: 'NoneType' object is not subscriptable
+项目 voicehub-backend · 级别 🔴 错误 · 环境 production
+位置 app/api/voicehub.py in song_search
+累计 7 次 · 影响 2 人
+标签 browser=Chrome 120 · os=Windows · release=v1.2.3
+链接 https://hellofhz.sentry.io/issues/4512345678/
 ```
 
 ## 提示：推送目标必须支持主动消息

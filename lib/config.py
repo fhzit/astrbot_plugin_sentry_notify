@@ -202,6 +202,12 @@ def _prefix_value(value: Any) -> str:
     return str(value).strip()
 
 
+def _format_style(value: Any) -> str:
+    """解析消息风格，只接受 markdown / plain，非法值回落到 markdown。"""
+    style = str(value or "").strip().lower()
+    return style if style in {"markdown", "plain"} else "markdown"
+
+
 def _as_networks(values: List[str]) -> List[Any]:
     """把 IP / CIDR 字符串解析为网段对象，非法项忽略。"""
     networks: List[Any] = []
@@ -237,6 +243,7 @@ class SentryConfig:
     include_tags: bool = True
     include_environment: bool = True
     message_prefix: str = DEFAULT_PREFIX
+    format_style: str = "markdown"
     cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS
     max_message_chars: int = DEFAULT_MAX_MESSAGE_CHARS
     send_resolved: bool = True
@@ -284,6 +291,7 @@ class SentryConfig:
             include_tags=_as_bool(mapping.get("include_tags"), True),
             include_environment=_as_bool(mapping.get("include_environment"), True),
             message_prefix=_prefix_value(mapping.get("message_prefix")),
+            format_style=_format_style(mapping.get("format_style")),
             cooldown_seconds=_as_int(
                 mapping.get("cooldown_seconds"), DEFAULT_COOLDOWN_SECONDS, minimum=0
             ),
