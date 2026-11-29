@@ -1,0 +1,93 @@
+{
+  "webhook_token": {
+    "description": "推送令牌（必填）",
+    "type": "string",
+    "default": "",
+    "hint": "填一段只有你自己知道的随机字符串。Sentry 的 Webhook 地址写成 http://你的地址:端口/sentry/hook?token=这串令牌。留空时插件不会启动接口，避免无鉴权暴露推送入口。"
+  },
+  "listen_host": {
+    "description": "监听地址",
+    "type": "string",
+    "default": "0.0.0.0",
+    "hint": "默认 0.0.0.0（容器内需要这样写才能被外部访问）。只允许本机访问时填 127.0.0.1。"
+  },
+  "listen_port": {
+    "description": "监听端口",
+    "type": "int",
+    "default": 6197,
+    "hint": "Sentry 需要能访问该端口。AstrBot 若运行在 Docker 中，记得把容器端口映射到宿主机。"
+  },
+  "public_base_url": {
+    "description": "对外访问地址（可选）",
+    "type": "string",
+    "default": "",
+    "hint": "仅用于/指令回显的拼接，例如 https://bot.example.com:6197。留空时按监听地址生成。"
+  },
+  "allowed_ips": {
+    "description": "来源 IP 白名单（可选）",
+    "type": "text",
+    "default": "",
+    "hint": "逗号或换行分隔，支持 CIDR（如 172.18.0.0/16）。留空表示不限制来源；配置后仅允许这些来源访问接口。"
+  },
+  "group_umos": {
+    "description": "默认群聊会话",
+    "type": "text",
+    "default": "",
+    "hint": "没写路由规则、或规则里没有该项目时的兜底目标。每行一个，格式如 aiocqhttp:GroupMessage:123456789。可在群内发送 /sentry目标 取得当前会话标识。"
+  },
+  "route_rules": {
+    "description": "项目路由规则",
+    "type": "text",
+    "default": "",
+    "hint": "每行一条：项目=会话1,会话2。项目可写 Sentry 的项目 slug / 名称 / 数字 ID，*= 表示兜底。示例：voicehub-web=aiocqhttp:GroupMessage:123456789"
+  },
+  "client_secret": {
+    "description": "Sentry 签名密钥（可选）",
+    "type": "string",
+    "default": "",
+    "hint": "Sentry 内部集成（Internal Integration）的 Client Secret。填写后会校验请求头 Sentry-Hook-Signature 的 HMAC-SHA256 签名，防止伪造推送。使用项目自带的旧版 Webhook 时留空。"
+  },
+  "min_level": {
+    "description": "最低推送级别",
+    "type": "string",
+    "default": "warning",
+    "options": ["debug", "info", "warning", "error", "fatal"],
+    "hint": "低于该级别的告警会被忽略。想只看严重错误就选 error 或 fatal。"
+  },
+  "include_tags": {
+    "description": "显示事件标签",
+    "type": "bool",
+    "default": true,
+    "hint": "打开后会在消息里附上 browser / os / release 等标签，便于排查。"
+  },
+  "include_environment": {
+    "description": "显示环境",
+    "type": "bool",
+    "default": true,
+    "hint": "打开后显示 production / staging 等环境字段。"
+  },
+  "message_prefix": {
+    "description": "消息前缀",
+    "type": "string",
+    "default": "Sentry 告警",
+    "hint": "每条推送的首行前缀，可改成「线上告警」之类的醒目文案。留空则直接以状态与标题开头。"
+  },
+  "cooldown_seconds": {
+    "description": "同一问题冷却时间（秒）",
+    "type": "int",
+    "default": 300,
+    "hint": "同一 issue 在冷却窗口内只推一次，防止错误爆发时刷屏。填 0 表示不去重。"
+  },
+  "max_message_chars": {
+    "description": "单条消息最大长度",
+    "type": "int",
+    "default": 1200,
+    "hint": "超长会被截断。QQ 单条消息有长度限制，建议保持在 800~1500 之间。"
+  },
+  "send_resolved": {
+    "description": "推送恢复通知",
+    "type": "bool",
+    "default": true,
+    "hint": "打开后，Sentry 将问题标记为已解决时也会推一条「已恢复」消息。"
+  }
+}
